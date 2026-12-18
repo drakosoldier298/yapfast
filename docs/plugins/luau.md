@@ -57,11 +57,11 @@ nix develop path:./nix --command cargo test --profile fast -p yapfast-plugin-hos
 ## Migration checklist
 
 - [x] Empirical benchmark comparison (Extism Rust/AssemblyScript vs Luau VM/JIT)
-- [ ] Opt-in `LuauBackend` implementing `Backend` behind `yapfast-plugin-host/luau`
-  - [ ] Sandboxed per-plugin VM, byte-exact `used_memory`, hard `set_memory_limit`
-  - [ ] `yf_call` / `yf_post` wired to shared host channel + `yf_json_decode` / `yf_json_encode`
-  - [ ] Preemptive deadline cancellation (`set_interrupt`) and OOM enforcement tests
-  - [ ] In-place GC reclamation + allocator trim on idle/drop
+- [x] Opt-in `LuauBackend` implementing `Backend` behind `yapfast-plugin-host/luau`
+  - [x] Sandboxed per-plugin VM, byte-exact `used_memory`, hard `set_memory_limit`
+  - [x] `yf_call` / `yf_post` wired to shared host channel + `yf_json_decode` / `yf_json_encode`
+  - [x] Preemptive deadline cancellation (`set_interrupt`) and OOM enforcement tests
+  - [x] In-place GC reclamation + allocator trim on idle/drop
 - [ ] Wire `--backend luau` / manifest `entry` (`.luau`) selection in `yapfast-plugin-host`, `yapfast-plugin-api`, and `yapfast-plugins` store/fetch
 - [ ] Pass structured payloads as native Lua tables (optional ABI v2 fast path)
 - [ ] Port bundled plugins (`plugins/ping`, `plugins/extras`, `plugins/pointer-pal`, `plugins/socket-echo`) and test fixtures (`testing/plugins/`) to `.luau`

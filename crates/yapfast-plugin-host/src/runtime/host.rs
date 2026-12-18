@@ -45,7 +45,7 @@ use crate::backend::{Wait, Waits, answers};
 // Shared across loads so replies can never match a new instance's waiter.
 static NEXT_CALL: AtomicU64 = AtomicU64::new(1);
 
-pub(super) fn first_unissued_call() -> u64 {
+pub(crate) fn first_unissued_call() -> u64 {
     NEXT_CALL.load(Ordering::Relaxed)
 }
 
@@ -91,7 +91,7 @@ impl Channel {
     }
 
     /// Counts one host call or post, refusing it past the plugin's rate.
-    fn admit(&self) -> Result<(), Error> {
+    pub(crate) fn admit(&self) -> Result<(), Error> {
         let mut recent = lock(&self.recent);
         let now = Instant::now();
         if now.duration_since(recent.0) >= Duration::from_secs(1) {
@@ -222,7 +222,7 @@ impl Channel {
     /// plugin holding both keeps the hold, which is the safe side — a hold kept
     /// too long costs an eviction that never happens, and one let go too early
     /// drops an instance with a timer still pending.
-    pub(super) fn ticked(&self) {
+    pub(crate) fn ticked(&self) {
         let spent = {
             let mut timers = lock(&self.timers);
             if timers.iter().any(|timer| timer.1) {
@@ -358,25 +358,28 @@ fn yf_call(
     let channel = channel(&user_data)?;
     channel.admit()?;
     let call = read_call(plugin, inputs, "yf_call")?;
-    let answer = if let Some(answer) = super::kept::read(&channel.plugin, &call) {
-        // A settings or storage read this process holds the answer to.
-        answer
-    } else if forwards(&call.method) {
-        let method = call.method.clone();
-        let write = matches!(
-            method.as_str(),
-            method::STORAGE_SET | method::STORAGE_DELETE | method::STORAGE_CLEAR
-        )
-        .then(|| call.clone());
-        let answer = channel.request(call)?;
-        if let Some(write) = write {
-            super::kept::wrote(&channel.plugin, &write, &answer);
-        }
-        answer
-    } else {
-        HostReturn::Unsupported
-    };
+    let answer = called(&channel, call)?;
     write_answer(plugin, outputs, &answer)
+}
+
+/// Dispatches one parsed host call through `kept`, forwarding, or `unsupported`.
+pub(crate) fn called(channel: &Channel, call: HostCall) -> Result<HostReturn, Error> {
+    if let Some(answer) = super::kept::read(&channel.plugin, &call) {
+        return Ok(answer);
+    }
+    if !forwards(&call.method) {
+        return Ok(HostReturn::Unsupported);
+    }
+    let write = matches!(
+        call.method.as_str(),
+        method::STORAGE_SET | method::STORAGE_DELETE | method::STORAGE_CLEAR
+    )
+    .then(|| call.clone());
+    let answer = channel.request(call)?;
+    if let Some(write) = write {
+        super::kept::wrote(&channel.plugin, &write, &answer);
+    }
+    Ok(answer)
 }
 
 /// Fire and forget: a log line, or something the plugin wants published without
@@ -395,16 +398,7 @@ fn yf_post(
 
 /// Where a post goes: into a log record, to the parent, or, for a name this
 /// build doesn't forward, nowhere.
-///
-/// A post is never answered, so a name this build doesn't know can't be told
-/// `unsupported` the way a call is told it. Sending it would only make the
-/// parent answer a call nobody waits for, so the same table that decides what
-/// `yf_call` sends decides this too, and a post outside it is dropped without a
-/// word — the guest learns the name is missing by calling it.
-///
-/// It is a function of its own because this is the part worth a test, and
-/// nothing reaches it without a guest: no fixture posts.
-fn posted(channel: &Channel, post: HostCall) -> Result<(), Error> {
+pub(crate) fn posted(channel: &Channel, post: HostCall) -> Result<(), Error> {
     if post.method == LOG_METHOD
         && let Some(record) = log_record(&post.payload)
     {
@@ -486,7 +480,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// The most one host call may carry: it travels to the parent in one frame,
 /// with room left for the envelope, and one that can't fit is refused here
 /// rather than decoded, queued and then dropped by the pipe.
-const MAX_HOST_CALL_BYTES: usize = yapfast_plugin_api::frame::MAX_FRAME - (16 << 10);
+pub(crate) const MAX_HOST_CALL_BYTES: usize = yapfast_plugin_api::frame::MAX_FRAME - (16 << 10);
 
 /// The host call a guest passed as its one argument.
 ///

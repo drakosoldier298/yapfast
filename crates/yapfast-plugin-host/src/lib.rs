@@ -10,6 +10,8 @@ pub mod environment;
 pub mod fetch;
 pub mod host;
 pub mod logging;
+#[cfg(feature = "luau")]
+pub mod luau;
 pub mod pipe;
 pub mod runtime;
 pub mod sandbox;

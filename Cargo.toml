@@ -162,6 +162,8 @@ rustls = { version = "0.23", features = ["aws_lc_rs"] }
 # because the plugin system relies on internals such as how its limiter counts
 # memory.
 extism = { version = "=1.42.0", default-features = false, features = ["register-filesystem"] }
+# Sandboxed Luau VM for the opt-in `luau` plugin backend (docs/plugins/luau.md).
+mlua = { version = "0.12.2", default-features = false, features = ["luau", "serde", "send"] }
 # Shallow git fetches for plugin installs, in the helper's `fetch` subcommand.
 # reqwest over rustls matches the TLS stack the rest of Yapfast uses.
 gix = { version = "0.91", default-features = false, features = ["blocking-http-transport-reqwest-rust-tls", "revision", "sha1"] }

@@ -18,6 +18,10 @@ doctest = false
 name = "yapfast-plugins"
 path = "src/main.rs"
 
+[features]
+# Opt-in Luau plugin backend while it replaces Extism (docs/plugins/luau.md).
+luau = ["dep:mlua"]
+
 [dependencies]
 anyhow.workspace = true
 serde.workspace = true
@@ -34,6 +38,8 @@ sha2.workspace = true
 # WebAssembly, sandboxed, with the compile cache that takes a cold 22 ms to
 # 2.8 ms.
 extism.workspace = true
+# Sandboxed Luau VM for the opt-in `luau` backend.
+mlua = { workspace = true, optional = true }
 # Shallow git fetches for `fetch`. Its own process, so its 11.4 MiB leaves with
 # it.
 gix.workspace = true

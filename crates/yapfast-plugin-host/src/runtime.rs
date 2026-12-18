@@ -26,7 +26,7 @@
 //! a deadline and an out-of-memory trap all drop one rather than keeping it
 //! around.
 
-mod host;
+pub(crate) mod host;
 pub(crate) mod kept;
 pub(crate) mod memory;
 mod module;
