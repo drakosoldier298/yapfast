@@ -13,7 +13,7 @@
 //!
 //! ```json
 //! {"kind":"plugin","source":"…","path":"plugins/foo","reference":"main",
-//!  "rev":"051b765b…","manifest":"{…}","wasm":"/tmp/.yapfast-plugin-1-0/plugin.wasm",
+//!  "rev":"051b765b…","manifest":"{…}","entry":"/tmp/.yapfast-plugin-1-0/plugin.luau",
 //!  "icon":null}
 //! {"kind":"index","source":"…","paths":["plugins/foo","plugins/quiet-hours"]}
 //! {"kind":"error","error":"That repository has no yapfast-plugin.json at its root."}
@@ -42,7 +42,7 @@ use yapfast_plugin_api::manifest::PluginManifest;
 use yapfast_plugin_api::{API_VERSION, limits};
 
 mod git;
-mod imports;
+mod module;
 mod registry;
 mod url;
 
@@ -72,7 +72,7 @@ const INDEX_CAP: Cap = Cap {
 
 /// A module's cap, the same number the parent refuses one at.
 const MODULE_CAP: Cap = Cap {
-    bytes: limits::MAX_WASM_BYTES,
+    bytes: limits::MAX_MODULE_BYTES,
     label: "a module is at most 8 MiB",
 };
 
@@ -110,9 +110,9 @@ pub enum Report {
         rev: String,
         /// `yapfast-plugin.json`'s text, exactly as the repository holds it.
         manifest: String,
-        /// The module, written under the temporary directory; `null` for a
-        /// plugin that only sets tweaks, commands or settings.
-        wasm: Option<String>,
+        /// The Luau entry module, written under the temporary directory; `null`
+        /// for a plugin that only sets tweaks, commands or settings.
+        entry: Option<String>,
         /// The icon, when the manifest names one and it was read.
         icon: Option<String>,
         /// Each picture and sound the manifest names under `assets`, by name,
@@ -258,7 +258,7 @@ pub fn fetch(url: &str) -> anyhow::Result<Fetched> {
         .map_err(|error| anyhow::anyhow!("Its `{MANIFEST_FILE}` can't be used: {error}."))?;
 
     let handoff = Scratch::new(".yapfast-plugin")?;
-    let wasm = module(&snapshot, &manifest, handoff.path())?;
+    let entry = module(&snapshot, &manifest, handoff.path())?;
     let icon = icon(&snapshot, &manifest, handoff.path())?;
     let assets = assets(&snapshot, &manifest, handoff.path())?;
     Ok(Fetched {
@@ -268,7 +268,7 @@ pub fn fetch(url: &str) -> anyhow::Result<Fetched> {
             reference: source.reference_name().to_owned(),
             rev: snapshot.commit,
             manifest: text,
-            wasm,
+            entry,
             icon,
             assets,
         },
@@ -349,7 +349,7 @@ fn module(
     manifest: &PluginManifest,
     out: &Path,
 ) -> anyhow::Result<Option<String>> {
-    let Some(named) = &manifest.wasm else {
+    let Some(named) = &manifest.entry else {
         // A plugin that only sets named points or changes the interface has no
         // module; there is nothing to write and nothing to load.
         return Ok(None);
@@ -361,9 +361,8 @@ fn module(
     let bytes = snapshot
         .file(&relative, MODULE_CAP)?
         .with_context(|| format!("`{MANIFEST_FILE}` names `{shown}`, which isn't in the plugin"))?;
-    // What it can reach is checked before the parent ever hears of it: the
-    // magic, the version, and every import it declares.
-    imports::check(&bytes, &shown, manifest.wasi)?;
+    // Syntax and UTF-8 validity are checked before the parent ever hears of it.
+    module::check(&bytes, &shown)?;
     write(out, &relative, &bytes).map(Some)
 }
 
@@ -524,7 +523,7 @@ mod tests {
 
     #[test]
     fn the_caps_are_the_ones_the_parent_refuses_at() {
-        assert_eq!(MODULE_CAP.bytes, limits::MAX_WASM_BYTES);
+        assert_eq!(MODULE_CAP.bytes, limits::MAX_MODULE_BYTES);
         assert_eq!(ICON_CAP.bytes, 64 << 10);
         assert_eq!(ICON_CAP.bytes, limits::MAX_ICON_BYTES);
         assert_eq!(ASSET_CAP.bytes, yapfast_plugin_api::assets::MAX_ASSET_BYTES);
@@ -538,7 +537,7 @@ mod tests {
             reference: "main".into(),
             rev: "051b765b".into(),
             manifest: "{}".into(),
-            wasm: Some("/tmp/x/plugin.wasm".into()),
+            entry: Some("/tmp/x/plugin.luau".into()),
             icon: None,
             assets: Vec::new(),
         };
@@ -558,6 +557,7 @@ mod tests {
         assert_eq!(
             fields,
             [
+                "entry",
                 "icon",
                 "kind",
                 "manifest",
@@ -565,7 +565,6 @@ mod tests {
                 "reference",
                 "rev",
                 "source",
-                "wasm"
             ]
         );
     }

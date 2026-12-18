@@ -179,10 +179,10 @@ pub struct Manifest {
     pub name: String,
     #[serde(default)]
     pub version: String,
-    /// The module, if the plugin runs code; a plugin without one only changes
-    /// what its manifest names.
+    /// The Luau module, if the plugin runs code; a plugin without one only
+    /// changes what its manifest names.
     #[serde(default)]
-    pub wasm: Option<String>,
+    pub entry: Option<String>,
     #[serde(default)]
     pub permissions: Permissions,
     /// Rows the plugin adds to menus.

@@ -104,10 +104,10 @@ fn local_plugins_are_installed_from_settings() {
     let (events, _received) = tokio::sync::mpsc::unbounded_channel();
     app.client.app.open_plugins(data.path(), "0.0.0", events);
     let source = tempfile::tempdir_in(local()).expect("plugin source");
-    let module = source.path().join("echo.wasm");
+    let module = source.path().join("echo.luau");
     std::fs::copy(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../testing/plugins/bad_answer.wasm"),
+            .join("../../testing/plugins/bad_answer.luau"),
         &module,
     )
     .expect("a plugin's module");
@@ -115,14 +115,14 @@ fn local_plugins_are_installed_from_settings() {
         source.path().join("yapfast-plugin.json"),
         r#"{
             "api": 1, "id": "local.settings-test", "name": "Settings test",
-            "version": "0.1.0", "wasm": "echo.wasm"
+            "version": "0.1.0", "entry": "echo.luau"
         }"#,
     )
     .expect("a manifest");
     open(&mut app, Section::Plugins);
 
     let _ = app.update(crate::app::settings(Event::Plugin(
-        PluginEvent::InstallWasm(module),
+        PluginEvent::InstallFile(module),
     )));
 
     let view = app.client.app.plugins_page();

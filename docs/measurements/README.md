@@ -535,9 +535,8 @@ stays what the numbers above say it is. The ABI description also stays as it
 is, so a Go author can build against Extism's Go PDK directly if their plugin
 fits, and these three bars give them a way to check before they ship it.
 
-For someone writing a plugin rather than maintaining this one, the same verdict
-and bars are in [writing a plugin](../plugins/pdk.md#go); the numbers stay
-here.
+These numbers are kept as the historical Wasm evaluation; Yapfast later moved
+plugins to Luau ([writing a plugin](../plugins/pdk.md), [Extism and Luau](#extism-rust-assemblyscript-and-luau)).
 
 ## The other collected languages, measured the same way
 

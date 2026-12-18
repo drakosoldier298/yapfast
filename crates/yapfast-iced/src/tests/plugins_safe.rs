@@ -29,10 +29,10 @@ fn crashed_folder() -> tempfile::TempDir {
             rev: "0".repeat(40),
             manifest: format!(
                 r#"{{ "api": 1, "id": "{STORED}", "name": "Crashy", "version": "0.1.0",
-                     "wasm": "plugin.wasm" }}"#
+                     "entry": "plugin.luau" }}"#
             ),
             module: std::fs::read(
-                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing/plugins/echo.wasm"),
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing/plugins/echo.luau"),
             )
             .expect("a module"),
             icon: None,

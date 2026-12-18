@@ -61,7 +61,7 @@ enum Report {
         reference: String,
         rev: String,
         manifest: String,
-        wasm: Option<String>,
+        entry: Option<String>,
         icon: Option<String>,
         /// Each asset the manifest names, and where the helper wrote it.
         #[serde(default)]
@@ -240,17 +240,15 @@ fn dependencies(manifest: Option<&PluginManifest>) -> Vec<Dependency> {
         .unwrap_or_default()
 }
 
-/// Reads a plugin from a file on this computer: a `.wasm`, or the
+/// Reads a plugin from a file on this computer: a `.luau` file, or the
 /// `yapfast-plugin.json` beside it, for trying one without a repository.
 ///
 /// The manifest is what the plugin is — its id, its commands, its settings,
 /// what it may reach, and when it runs — so it is what decides what gets
 /// installed. It may be beside the file, which is how a plugin's folder is laid
-/// out, or in a folder above it: a built module usually sits in
-/// `target/wasm32-unknown-unknown/release`, two folders under its own. A module
-/// with no manifest anywhere is refused rather than installed as something
-/// nothing can call.
-pub fn from_wasm(path: &Path) -> Result<Fetched, String> {
+/// out, or in a folder above it. A module with no manifest anywhere is refused
+/// rather than installed as something nothing can call.
+pub fn from_file(path: &Path) -> Result<Fetched, String> {
     read_plugin(path)
 }
 
@@ -277,20 +275,37 @@ fn read_plugin(path: &Path) -> Result<Fetched, String> {
     let manifest = PluginManifest::parse(&text)
         .map_err(|error| format!("{} can't be used: {error}", manifest_path.display()))?;
     // The manifest decides which module runs. A plugin that names none is one
-    // that only changes settings or the interface, and then the file the person
-    // picked is the module they meant.
-    let module_path = match &manifest.wasm {
-        Some(wasm) => folder.join(wasm),
-        None => path.to_path_buf(),
+    // that only changes settings or the interface; if the person picked a
+    // `.luau` file beside it, that file is still read as the module.
+    let module_path = match &manifest.entry {
+        Some(entry) => Some(folder.join(entry)),
+        None if path == manifest_path => None,
+        None => Some(path.to_path_buf()),
     };
-    let module = std::fs::read(&module_path)
-        .map_err(|error| format!("could not read {}: {error}", module_path.display()))?;
-    if !module.starts_with(b"\0asm") {
-        return Err(format!(
-            "{} isn't a WebAssembly module: it doesn't start with the `\\0asm` magic",
-            module_path.display()
-        ));
-    }
+    let module = match module_path {
+        Some(module_path) => {
+            let length = std::fs::metadata(&module_path)
+                .map_err(|error| format!("could not read {}: {error}", module_path.display()))?
+                .len();
+            if length > yapfast_plugin_api::limits::MAX_MODULE_BYTES {
+                return Err(format!(
+                    "{} is {length} bytes, and a module is at most {} MiB",
+                    module_path.display(),
+                    yapfast_plugin_api::limits::MAX_MODULE_BYTES >> 20
+                ));
+            }
+            let bytes = std::fs::read(&module_path)
+                .map_err(|error| format!("could not read {}: {error}", module_path.display()))?;
+            if bytes.contains(&0) || std::str::from_utf8(&bytes).is_err() {
+                return Err(format!(
+                    "{} isn't a Luau source module: it isn't valid UTF-8 text",
+                    module_path.display()
+                ));
+            }
+            Some(bytes)
+        }
+        None => None,
+    };
     let mut assets = Vec::with_capacity(manifest.assets.len());
     for (name, named) in &manifest.assets {
         let relative = manifest.resolve(named).ok_or_else(|| {
@@ -326,14 +341,13 @@ fn read_plugin(path: &Path) -> Result<Fetched, String> {
         reference: String::new(),
         rev: String::new(),
         manifest: text,
-        module: Some(module),
+        module,
         icon: None,
         assets,
     })
 }
 
-/// How far above a picked module its manifest is looked for: a plugin's folder,
-/// then the build tree it was built in.
+/// How far above a picked module its manifest is looked for.
 const MANIFEST_SEARCH: usize = 6;
 
 /// The manifest that describes `picked`: itself when it is one, then the one in
@@ -360,8 +374,8 @@ fn missing_manifest(picked: &Path) -> String {
     format!(
         "There's no yapfast-plugin.json for {} — not in its folder, and not in the folders above it. \
          The manifest is what says what a plugin is called, which commands it answers and what it may \
-         reach, so a module on its own can't be one. Build the plugin the way its README says, or \
-         choose the plugin.wasm in the folder that holds its yapfast-plugin.json.",
+         reach, so a module on its own can't be one. Choose the plugin.luau in the folder that holds \
+         its yapfast-plugin.json.",
         picked.display()
     )
 }
@@ -393,17 +407,17 @@ pub fn fetch(url: &str) -> Result<Outcome, String> {
             reference,
             rev,
             manifest,
-            wasm,
+            entry,
             icon,
             assets,
         } => {
             // The scratch directory held the module, the icon and the assets;
             // nothing else needs it once they are here, whoever named the files.
-            let scratch = wasm
+            let scratch = entry
                 .clone()
                 .or_else(|| icon.clone())
                 .or_else(|| assets.first().map(|asset| asset.path.clone()));
-            let module = match &wasm {
+            let module = match &entry {
                 Some(file) => Some(read_and_remove(file)?),
                 None => None,
             };
@@ -453,7 +467,7 @@ fn remove_scratch(file: &str) {
         .file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.starts_with(".yapfast-plugin-"))
-        || directory.join("plugin.wasm").exists()
+        || directory.join("plugin.luau").exists()
         || directory.join("yapfast-plugin.json").exists()
     {
         let _ = std::fs::remove_dir_all(directory);
@@ -477,12 +491,12 @@ mod tests {
                 "id": "dev.local.echo",
                 "name": "Echo",
                 "version": "0.1.0",
-                "wasm": "plugin.wasm",
+                "entry": "plugin.luau",
                 "limits": { "memory_pages": 64 },
                 "permissions": { "capabilities": ["messages.read"], "network": ["api.example.com"] }
             }"#
             .to_owned(),
-            module: Some(vec![0, 97, 115, 109]),
+            module: Some(b"return {}".to_vec()),
             icon: None,
             assets: Vec::new(),
         };
@@ -497,7 +511,7 @@ mod tests {
         assert_eq!(review.path, "plugins/echo");
         let package = fetched.into_package();
         assert_eq!(package.path, "plugins/echo");
-        assert_eq!(package.module.len(), 4);
+        assert_eq!(package.module.len(), 9);
     }
 
     #[test]

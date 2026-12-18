@@ -503,7 +503,7 @@ fn verify_plugin(entry: &Entry, snapshot: &Snapshot) -> anyhow::Result<String> {
     }
 
     // The module the entry pins, hashed as the parent hashes what it installs.
-    let Some(named) = &manifest.wasm else {
+    let Some(named) = &manifest.entry else {
         bail!("a listed plugin has a module, and this manifest names none");
     };
     let relative = manifest.resolve(named).with_context(|| {
@@ -527,8 +527,8 @@ fn verify_plugin(entry: &Entry, snapshot: &Snapshot) -> anyhow::Result<String> {
             entry.sha256
         );
     }
-    // The imports are checked the same way an install checks them.
-    super::imports::check(&module, &named.display().to_string(), manifest.wasi)?;
+    // The module syntax is checked the same way an install checks it.
+    super::module::check(&module, &named.display().to_string())?;
     Ok(sha256)
 }
 

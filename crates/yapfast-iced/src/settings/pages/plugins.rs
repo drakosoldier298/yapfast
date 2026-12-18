@@ -448,11 +448,11 @@ pub enum PluginEvent {
     SetSkipReview(bool),
     /// Advanced's switch for turning a plugin on once it is installed.
     SetTurnOnInstalled(bool),
-    /// Opens the system picker for a plugin's `.wasm` file.
-    ChooseWasm,
+    /// Opens the system picker for a plugin's `.luau` file.
+    ChooseFile,
     /// Opens the system picker for a local plugin repository.
     ChooseFolder,
-    InstallWasm(std::path::PathBuf),
+    InstallFile(std::path::PathBuf),
     LoadFolder(std::path::PathBuf),
     Uninstall {
         id: String,
@@ -735,17 +735,17 @@ fn plugin_message(event: PluginEvent) -> Message {
 #[cfg(feature = "plugins")]
 pub(in crate::settings) fn plugin_dialog(event: &PluginEvent) -> Option<Task<Message>> {
     match event {
-        PluginEvent::ChooseWasm => Some(Task::perform(
+        PluginEvent::ChooseFile => Some(Task::perform(
             async {
                 rfd::AsyncFileDialog::new()
                     .set_title("Install a plugin")
-                    .add_filter("WebAssembly plugins", &["wasm"])
+                    .add_filter("Luau plugins", &["luau"])
                     .pick_file()
                     .await
                     .map(|file| file.path().to_owned())
             },
             |path| match path {
-                Some(path) => plugin_message(PluginEvent::InstallWasm(path)),
+                Some(path) => plugin_message(PluginEvent::InstallFile(path)),
                 None => Message::Nothing,
             },
         )),
@@ -1177,9 +1177,9 @@ impl Settings {
                     self.plugins.forget();
                 }
                 // Settings::update opens these dialogs before dispatching here.
-                PluginEvent::ChooseWasm | PluginEvent::ChooseFolder => {}
-                PluginEvent::InstallWasm(path) => {
-                    cx.plugin_request(Request::InstallWasm(path));
+                PluginEvent::ChooseFile | PluginEvent::ChooseFolder => {}
+                PluginEvent::InstallFile(path) => {
+                    cx.plugin_request(Request::InstallFile(path));
                     self.plugins.tab = Tab::Installed;
                 }
                 PluginEvent::LoadFolder(path) => {
@@ -2429,7 +2429,7 @@ impl<'a> Page<'a> {
             runtime.push(form::note(
                 theme,
                 "The plugin helper can't apply the operating system's sandbox here, \
-                 so plugins run under wasmtime's alone.",
+                 so plugins run under Luau's alone.",
             ));
         }
         runtime.extend([budget_row, idle_row]);
@@ -2499,7 +2499,7 @@ impl<'a> Page<'a> {
                 [
                     form::note(
                         theme,
-                        "Install a plugin from its .wasm file, or choose a plugin repository \
+                        "Install a plugin from its .luau file, or choose a plugin repository \
                          for development. A plugin installed from a file starts turned off; \
                          a development folder runs and reloads when its manifest or plugin \
                          changes.",
@@ -2509,7 +2509,7 @@ impl<'a> Page<'a> {
                             theme,
                             "Install a plugin",
                             ActionKind::Primary,
-                            Some(plugin_message(PluginEvent::ChooseWasm)),
+                            Some(plugin_message(PluginEvent::ChooseFile)),
                         ),
                         controls::action(
                             theme,
@@ -3353,9 +3353,7 @@ impl<'a> Page<'a> {
             |cpu| format!("{:.1} ms of processor time", cpu.as_secs_f64() * 1000.0),
         );
         let memory = yapfast_core::plugins::page::memory(plugin.memory_pages).0;
-        // The memory figure is the instance's ceiling, said as one: Extism
-        // keeps an instance's store to itself, so what it uses right now
-        // can't be read (docs/plugins/host.md).
+        // The memory figure is the instance's ceiling (docs/plugins/host.md).
         let memory = memory.strip_prefix("Uses up to ").unwrap_or(&memory);
         let usage = format!(
             "{cpu} \u{b7} {} host calls \u{b7} a ceiling of {memory} (what it uses now isn't reported)",

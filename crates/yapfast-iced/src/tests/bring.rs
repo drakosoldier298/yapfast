@@ -18,7 +18,7 @@ const PLUGIN: &str = "local.window-test";
 /// The package and catalog entry share the same source, pin and module.
 fn listed_plugin() -> (store::Package, marketplace::Catalog) {
     let source = "https://codeberg.org/ada/sample";
-    let module = include_bytes!("../../../../testing/plugins/echo.wasm").to_vec();
+    let module = include_bytes!("../../../../testing/plugins/echo.luau").to_vec();
     let rev = "a".repeat(40);
     let entry = serde_json::json!({
         "api": 1, "id": PLUGIN, "name": "Window Test", "version": "0.1.0",
@@ -43,7 +43,7 @@ fn listed_plugin() -> (store::Package, marketplace::Catalog) {
         rev,
         manifest: serde_json::json!({
             "api": 1, "id": PLUGIN, "name": "Window Test",
-            "version": "0.1.0", "wasm": "plugin.wasm",
+            "version": "0.1.0", "entry": "plugin.luau",
             "settings": [
                 { "key": "greeting", "type": "string", "label": "Greeting", "default": "hi" }
             ]

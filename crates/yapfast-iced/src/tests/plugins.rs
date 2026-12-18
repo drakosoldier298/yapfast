@@ -24,8 +24,8 @@ fn folder_plugin() -> tempfile::TempDir {
 fn folder_plugin_with(more: &str) -> tempfile::TempDir {
     let source = tempfile::tempdir_in(local()).expect("plugin source");
     std::fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing/plugins/echo.wasm"),
-        source.path().join("plugin.wasm"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testing/plugins/echo.luau"),
+        source.path().join("plugin.luau"),
     )
     .expect("a module");
     std::fs::write(
@@ -33,7 +33,7 @@ fn folder_plugin_with(more: &str) -> tempfile::TempDir {
         format!(
             r#"{{
             "api": 1, "id": "local.window-test", "name": "Window Test",
-            "version": "0.1.0", "wasm": "plugin.wasm", {more}
+            "version": "0.1.0", "entry": "plugin.luau", {more}
             "header_buttons": [{{ "label": "Wave hello", "action": "wave" }}]
         }}"#
         ),
